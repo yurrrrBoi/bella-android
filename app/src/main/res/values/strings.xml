@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Bella</string>
+    <string name="accessibility_description">Bella uses this to switch between your open chat bubbles when you ask her to. She only reads window contents to find your chat bubbles.</string>
 </resources>

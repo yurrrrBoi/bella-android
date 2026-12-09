@@ -12,4 +12,6 @@ interface CommandActions {
     fun setVolume(level: Int): String
     fun adjustVolume(direction: String): String
     fun openBella(): String
+    fun openMessages(person: String?): String
+    fun switchBubble(index: Int): String
 }

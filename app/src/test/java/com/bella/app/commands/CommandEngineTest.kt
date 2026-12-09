@@ -43,6 +43,16 @@ class CommandEngineTest {
             lastCall = "openBella"
             return "Opening Bella."
         }
+
+        override fun openMessages(person: String?): String {
+            lastCall = "openMessages:${person ?: "latest"}"
+            return if (person == null) "Opening your latest chat." else "Opening $person."
+        }
+
+        override fun switchBubble(index: Int): String {
+            lastCall = "bubble:$index"
+            return "Switched to bubble $index."
+        }
     }
 
     private fun engine(): Pair<CommandEngine, FakeActions> {
@@ -134,5 +144,33 @@ class CommandEngineTest {
     fun nonCommandReturnsNull() {
         val (engine, _) = engine()
         assertNull(engine.handle("what's the weather like"))
+    }
+
+    @Test
+    fun opensLatestMessages() {
+        val (engine, fake) = engine()
+        engine.handle("check my messages")
+        assertEquals("openMessages:latest", fake.lastCall)
+    }
+
+    @Test
+    fun opensChatWithPerson() {
+        val (engine, fake) = engine()
+        engine.handle("open my chat with Sam")
+        assertEquals("openMessages:Sam", fake.lastCall)
+    }
+
+    @Test
+    fun switchesChatBubble() {
+        val (engine, fake) = engine()
+        engine.handle("switch to chat bubble 2")
+        assertEquals("bubble:2", fake.lastCall)
+    }
+
+    @Test
+    fun bareOpenStillOpensBella() {
+        val (engine, fake) = engine()
+        engine.handle("open messenger")
+        assertEquals("openApp:messenger", fake.lastCall)
     }
 }

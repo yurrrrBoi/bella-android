@@ -1,14 +1,21 @@
 package com.bella.app.commands
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.net.Uri
 import android.view.KeyEvent
+import com.bella.app.messaging.BellaNotificationListenerService
+import com.bella.app.messaging.MessengerBridge
 
 /**
  * Android implementation of [CommandActions]: apps become launch intents,
- * media commands become media key events, and volume goes through AudioManager.
+ * media commands drive the active media session, and volume goes through
+ * AudioManager.
  */
 class AndroidCommandActions(private val context: Context) : CommandActions {
 
@@ -74,6 +81,19 @@ class AndroidCommandActions(private val context: Context) : CommandActions {
     }
 
     override fun mediaControl(action: String): String {
+        val controls = activeController()?.transportControls
+        if (controls != null) {
+            when (action.lowercase()) {
+                "play", "resume" -> controls.play()
+                "pause" -> controls.pause()
+                "stop" -> controls.stop()
+                "next" -> controls.skipToNext()
+                "previous" -> controls.skipToPrevious()
+                else -> controls.pause()
+            }
+            return mediaReply(action)
+        }
+
         val key = when (action.lowercase()) {
             "play", "resume" -> KeyEvent.KEYCODE_MEDIA_PLAY
             "pause" -> KeyEvent.KEYCODE_MEDIA_PAUSE
@@ -84,15 +104,7 @@ class AndroidCommandActions(private val context: Context) : CommandActions {
         }
         audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
         audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
-
-        return when (action.lowercase()) {
-            "play", "resume" -> "Playing."
-            "pause" -> "Paused."
-            "stop" -> "Stopped."
-            "next" -> "Skipped to the next track."
-            "previous" -> "Went back a track."
-            else -> "Done."
-        }
+        return mediaReply(action)
     }
 
     override fun setVolume(level: Int): String {
@@ -112,6 +124,56 @@ class AndroidCommandActions(private val context: Context) : CommandActions {
     }
 
     override fun openBella(): String = "I'm right here."
+
+    override fun openMessages(person: String?): String {
+        val conversation = (
+            if (person == null) MessengerBridge.mostRecent() else MessengerBridge.find(person)
+            ) ?: return if (person == null) {
+            "I don't see any recent messages."
+        } else {
+            "I couldn't find a chat with $person."
+        }
+
+        if (!MessengerBridge.open(conversation)) {
+            return "I found ${conversation.person}, but I couldn't open that chat."
+        }
+        return "Opening your chat with ${conversation.person}."
+    }
+
+    override fun switchBubble(index: Int): String {
+        val count = MessengerBridge.bubbleCount()
+        if (count == 0) return "I don't see any chat bubbles open."
+        if (index !in 1..count) {
+            val noun = if (count == 1) "is 1 chat bubble" else "are $count chat bubbles"
+            return "There $noun open, so I can't switch to bubble $index."
+        }
+        return if (MessengerBridge.clickBubble(index)) {
+            "Switched to chat bubble $index."
+        } else {
+            "I couldn't switch to chat bubble $index."
+        }
+    }
+
+    private fun activeController(): MediaController? {
+        return try {
+            val manager = context.getSystemService(MediaSessionManager::class.java)
+            val component = ComponentName(context, BellaNotificationListenerService::class.java)
+            val sessions = manager.getActiveSessions(component)
+            sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+                ?: sessions.firstOrNull()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun mediaReply(action: String): String = when (action.lowercase()) {
+        "play", "resume" -> "Playing."
+        "pause" -> "Paused."
+        "stop" -> "Stopped."
+        "next" -> "Skipped to the next track."
+        "previous" -> "Went back a track."
+        else -> "Done."
+    }
 
     private fun currentVolumePercent(): Int {
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)

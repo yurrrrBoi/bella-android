@@ -40,6 +40,24 @@ class CommandEngine(private val actions: CommandActions) {
         RegexOption.IGNORE_CASE,
     )
 
+    private val bubbleRe = Regex(
+        "^(?:please\\s+)?(?:switch|go|open|change|move)\\s+(?:to\\s+)?(?:the\\s+)?" +
+            "(?:chat\\s+)?bubble\\s+(?<index>\\d+)[\\s.?!]*$",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val messagesRe = Regex(
+        "^(?:please\\s+)?(?:open|show|check|read)\\s+(?:my\\s+)?" +
+            "(?:messages?|messenger\\s+messages?|chats?|chat\\s+bubbles?)[\\s.?!]*$",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val chatWithRe = Regex(
+        "^(?:please\\s+)?(?:open|show|check|read)\\s+(?:the\\s+|my\\s+)?" +
+            "(?:messages?|chats?)\\s+(?:with|from)\\s+(?<person>.+?)[\\s.?!]*$",
+        RegexOption.IGNORE_CASE,
+    )
+
     private val openRe = Regex(
         "^(?:hey\\s+\\w+[,\\s]+)?(?:please\\s+)?(?:open|launch|start)\\s+" +
             "(?:up\\s+)?(?:the\\s+)?(.+?)(?:\\s+app|\\s+application)?[\\s.?!]*$",
@@ -94,6 +112,18 @@ class CommandEngine(private val actions: CommandActions) {
             val query = match.groups[1]!!.value.trim()
             val platform = (match.groups["platform"]?.value ?: "spotify").lowercase()
             return actions.playSong(query, platform)
+        }
+
+        bubbleRe.matchEntire(input)?.let { match ->
+            return actions.switchBubble(match.groups["index"]!!.value.toInt())
+        }
+
+        messagesRe.matchEntire(input)?.let {
+            return actions.openMessages(null)
+        }
+
+        chatWithRe.matchEntire(input)?.let { match ->
+            return actions.openMessages(match.groups["person"]!!.value.trim())
         }
 
         openRe.matchEntire(input)?.let { match ->
