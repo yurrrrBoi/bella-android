@@ -11,6 +11,11 @@ app/build/
 # Local configuration (contains machine-specific SDK path)
 local.properties
 
+# Signing secrets - keep these safe, never commit them
+keystore/
+*.jks
+keystore.properties
+
 # Logs
 *.log
 
