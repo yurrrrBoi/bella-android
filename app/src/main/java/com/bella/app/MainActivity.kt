@@ -14,9 +14,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -27,10 +31,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -84,8 +90,24 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onStart() {
+        super.onStart()
+        notifyService(BellaService.ACTION_PAUSE)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        notifyService(BellaService.ACTION_RESUME)
+    }
+
+    private fun notifyService(action: String) {
+        if (!BellaService.isRunning) return
+        startService(Intent(this, BellaService::class.java).setAction(action))
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BellaScreen(vm: BellaViewModel = viewModel()) {
     val context = LocalContext.current
@@ -162,6 +184,18 @@ fun BellaScreen(vm: BellaViewModel = viewModel()) {
         }
     }
 
+    val micAction: () -> Unit = {
+        when {
+            vm.listening -> vm.stopListening()
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO,
+            ) == PackageManager.PERMISSION_GRANTED -> vm.startListening()
+
+            else -> permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -187,54 +221,34 @@ fun BellaScreen(vm: BellaViewModel = viewModel()) {
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = startBackground) {
-                Text(if (serviceRunning) "Restart" else "Background")
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ControlChip(if (serviceRunning) "Restart" else "Background", startBackground)
+            ControlChip("Stop") {
+                context.stopService(Intent(context, BellaService::class.java))
+                serviceRunning = false
             }
-            OutlinedButton(
-                onClick = {
-                    context.stopService(Intent(context, BellaService::class.java))
-                    serviceRunning = false
-                },
-            ) {
-                Text("Stop")
+            ControlChip("Orb") {
+                if (Settings.canDrawOverlays(context)) {
+                    vm.note("Floating orb permission is already granted.")
+                } else {
+                    context.startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:${context.packageName}"),
+                        ),
+                    )
+                }
             }
-            OutlinedButton(
-                onClick = {
-                    if (Settings.canDrawOverlays(context)) {
-                        vm.note("Floating orb permission is already granted.")
-                    } else {
-                        context.startActivity(
-                            Intent(
-                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                Uri.parse("package:${context.packageName}"),
-                            ),
-                        )
-                    }
-                },
-            ) {
-                Text("Orb")
+            ControlChip("Chat access") {
+                context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             }
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-                onClick = {
-                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                },
-            ) {
-                Text("Chat access")
+            ControlChip("Bubble access") {
+                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
-            OutlinedButton(
-                onClick = {
-                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                },
-            ) {
-                Text("Bubble access")
-            }
-            OutlinedButton(onClick = checkForUpdates) {
-                Text(if (checking) "Checking..." else "Updates")
-            }
+            ControlChip(if (checking) "Checking..." else "Updates", checkForUpdates)
         }
 
         status?.let {
@@ -272,36 +286,38 @@ fun BellaScreen(vm: BellaViewModel = viewModel()) {
                     }
                 }),
             )
-            Button(
-                onClick = {
-                    when {
-                        vm.listening -> vm.stopListening()
-                        ContextCompat.checkSelfPermission(
-                            context,
-                            Manifest.permission.RECORD_AUDIO,
-                        ) == PackageManager.PERMISSION_GRANTED -> vm.startListening()
-
-                        else -> permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (vm.listening) Accent else UserBubble,
-                ),
-                shape = CircleShape,
+            IconButton(
+                onClick = micAction,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(if (vm.listening) Accent else UserBubble),
             ) {
-                Text(if (vm.listening) "Stop" else "Mic", color = TextColor)
+                Icon(
+                    painter = painterResource(
+                        if (vm.listening) R.drawable.ic_stop else R.drawable.ic_mic,
+                    ),
+                    contentDescription = if (vm.listening) "Stop listening" else "Talk to Bella",
+                    tint = TextColor,
+                )
             }
-            Button(
+            IconButton(
                 onClick = {
                     if (input.isNotBlank()) {
                         vm.send(input)
                         input = ""
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = Accent),
-                shape = CircleShape,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(Accent),
             ) {
-                Text("Send", color = Background)
+                Icon(
+                    painter = painterResource(R.drawable.ic_send),
+                    contentDescription = "Send",
+                    tint = Background,
+                )
             }
         }
     }
@@ -353,6 +369,21 @@ fun BellaScreen(vm: BellaViewModel = viewModel()) {
                 TextButton(onClick = { update = null }) { Text("Later") }
             },
         )
+    }
+}
+
+@Composable
+private fun ControlChip(label: String, onClick: () -> Unit) {
+    FilledTonalButton(
+        onClick = onClick,
+        modifier = Modifier.height(36.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = SurfaceColor,
+            contentColor = TextColor,
+        ),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium)
     }
 }
 

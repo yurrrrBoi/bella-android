@@ -48,6 +48,7 @@ class BellaService : Service() {
     private var handsFree = true
     private var listening = false
     private var awaitingCommand = false
+    private var paused = false
 
     private val restart = Runnable { if (handsFree) startListening() }
 
@@ -85,6 +86,7 @@ class BellaService : Service() {
             },
             onError = ::onSpeechError,
         )
+        isRunning = true
         createChannel()
         startForegroundNotification()
         addOrb()
@@ -95,6 +97,8 @@ class BellaService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_TOGGLE -> toggleHandsFree()
+            ACTION_PAUSE -> pauseListening()
+            ACTION_RESUME -> resumeListening()
             ACTION_EXIT -> {
                 stopSelf()
                 return START_NOT_STICKY
@@ -104,6 +108,7 @@ class BellaService : Service() {
     }
 
     override fun onDestroy() {
+        isRunning = false
         handler.removeCallbacksAndMessages(null)
         updateScope.cancel()
         speech.shutdown()
@@ -163,8 +168,22 @@ class BellaService : Service() {
     }
 
     private fun startListening() {
-        if (listening) return
+        if (listening || paused) return
         speech.start()
+    }
+
+    private fun pauseListening() {
+        paused = true
+        handler.removeCallbacks(restart)
+        handler.removeCallbacks(restartAfterSpeech)
+        speech.cancel()
+        orbView?.setListening(false)
+    }
+
+    private fun resumeListening() {
+        if (!paused) return
+        paused = false
+        if (handsFree) startListening()
     }
 
     private fun scheduleRestart(delay: Long = 700) {
@@ -359,6 +378,11 @@ class BellaService : Service() {
     companion object {
         const val ACTION_TOGGLE = "com.bella.app.action.TOGGLE"
         const val ACTION_EXIT = "com.bella.app.action.EXIT"
+        const val ACTION_PAUSE = "com.bella.app.action.PAUSE"
+        const val ACTION_RESUME = "com.bella.app.action.RESUME"
+
+        @Volatile
+        var isRunning = false
 
         private const val CHANNEL_ID = "bella"
         private const val UPDATE_CHANNEL_ID = "bella-updates"
